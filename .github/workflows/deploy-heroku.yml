@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -26,21 +26,33 @@ jobs:
       - name: Install Heroku CLI
         run: curl https://cli-assets.heroku.com/install.sh | sh
 
-      # ❗ No 'heroku auth:*' steps when HEROKU_API_KEY is set
-
+      # Do NOT run any 'heroku auth:*' when HEROKU_API_KEY is set
       - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: ${{ secrets.HEROKU_APP_NAME }}
         run: |
+          set -e
+          # Trim CR/LF from secrets to avoid "newline in password" errors
+          CLEAN_KEY=$(printf '%s' "$HEROKU_API_KEY" | tr -d '\r\n')
+          CLEAN_APP=$(printf '%s' "$HEROKU_APP_NAME" | tr -d '\r\n')
+
+          if [ -z "$CLEAN_KEY" ] || [ -z "$CLEAN_APP" ]; then
+            echo "HEROKU_API_KEY or HEROKU_APP_NAME is empty after cleaning"; exit 1
+          fi
+
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git" || \
-          git remote set-url heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git"
+
+          # Configure Heroku remote with API key in URL (non-interactive)
+          git remote add heroku "https://heroku:${CLEAN_KEY}@git.heroku.com/${CLEAN_APP}.git" 2>/dev/null || \
+          git remote set-url heroku "https://heroku:${CLEAN_KEY}@git.heroku.com/${CLEAN_APP}.git"
+
+          # Push current commit to Heroku's main branch
           git push heroku HEAD:main -f
 
       - name: Show last release
         env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: ${{ secrets.HEROKU_APP_NAME }}
         run: heroku releases -a "${HEROKU_APP_NAME}"
+
