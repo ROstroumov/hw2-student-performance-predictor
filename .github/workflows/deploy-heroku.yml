@@ -9,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -21,38 +21,26 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          python -c "import flask; import gunicorn"  # fail early if missing
+          python -c "import flask, gunicorn"
 
       - name: Install Heroku CLI
         run: curl https://cli-assets.heroku.com/install.sh | sh
 
-      - name: Authenticate Heroku
-        env:
-          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
-          HEROKU_EMAIL: ${{ secrets.HEROKU_EMAIL }}
-        run: |
-          heroku auth:token >/dev/null 2>&1 || true
-          heroku auth:whoami || heroku login -i <<EOF
-          $HEROKU_EMAIL
-          $HEROKU_API_KEY
-          EOF
+      # ❗ No 'heroku auth:*' steps when HEROKU_API_KEY is set
 
-      - name: Set Heroku git remote
+      - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: ${{ secrets.HEROKU_APP_NAME }}
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          # configure remote with API key embedded (avoids interactive auth)
-          git remote add heroku https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git || \
-          git remote set-url heroku https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git
+          git remote add heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git" || \
+          git remote set-url heroku "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP_NAME}.git"
+          git push heroku HEAD:main -f
 
-      - name: Push to Heroku
-        run: git push heroku HEAD:main -f
-
-      - name: Release info (optional)
+      - name: Show last release
         env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP_NAME: ${{ secrets.HEROKU_APP_NAME }}
-        run: |
-          heroku releases --app "${HEROKU_APP_NAME}"
+        run: heroku releases -a "${HEROKU_APP_NAME}"
